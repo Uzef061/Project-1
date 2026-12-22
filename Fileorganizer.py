@@ -46,13 +46,14 @@ def organize_files():
     progress["value"] = 0
 
     moved_files = 0
+    failed_files = []
 
     for file in os.listdir(folder_path):
 
         file_path = os.path.join(folder_path, file)
 
         # Skip folders
-        if not os.path.isfile(file_path):
+        if not os.path.isfile(file_path) or os.path.islink(file_path):
             continue
 
         extension = os.path.splitext(file)[1]
@@ -79,29 +80,37 @@ def organize_files():
                 )
                 count += 1
 
-        shutil.move(file_path, destination)
-        moved_files += 1
-        # update progress bar
         try:
-            progress["value"] += 1
-            window.update_idletasks()
-        except Exception:
-            pass
+            shutil.move(file_path, destination)
+            moved_files += 1
+        except (OSError, shutil.Error) as exc:
+            failed_files.append(f"{file}: {exc}")
 
-    status.config(
-        text="✔ Organization Completed",
-        fg="green"
-    )
+        # update progress bar
+        progress["value"] += 1
+        window.update_idletasks()
 
-    messagebox.showinfo(
-        "Completed",
-        f"🎉 Files Organized Successfully!\n\n"
-        f"Total Files Organized : {moved_files}\n\n"
-        f"The organized folder will now open."
-    )
+    if failed_files:
+        status.config(text=f"Completed with {len(failed_files)} file error(s)", fg="darkorange")
+        messagebox.showwarning(
+            "Completed with warnings",
+            f"Files organized: {moved_files}\nFiles not moved: {len(failed_files)}\n\n"
+            + "\n".join(failed_files[:8])
+        )
+    else:
+        status.config(text="✔ Organization Completed", fg="green")
+        messagebox.showinfo(
+            "Completed",
+            f"Files organized successfully: {moved_files}\n\n"
+            "The selected folder will now open."
+        )
 
-    # Open organized folder
-    os.startfile(folder_path)
+    # Open the folder on Windows only; the organizer still works on other platforms.
+    if os.name == "nt":
+        try:
+            os.startfile(folder_path)
+        except OSError as exc:
+            messagebox.showwarning("Folder not opened", str(exc))
 
 
 # Hover Effects
